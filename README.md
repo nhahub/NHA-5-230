@@ -4,7 +4,10 @@
 DEPI final project, track **Data Analytics / Junior Data Analyst** (NHA-5-230).
 
 MONTIG looks at how social media habits relate to productivity, sleep, stress and burnout in a survey of **29,863 people** (19 columns after cleaning). The main deliverable is a five-page Power BI report. Around it we built a SQL Server layer with 29 business questions, a machine learning model that estimates productivity, and a Streamlit web app that serves that model.
+
+
 **Dashboards:** https://app.powerbi.com/view?r=eyJrIjoiN2NlMzA5YWUtMTUxZi00OWEzLWIwNDUtOTc1NzE0YWRiYTU4IiwidCI6ImVhZjYyNGM4LWEwYzQtNDE5NS04N2QyLTQ0M2U1ZDc1MTZjZCIsImMiOjh9
+
 **Live app:** https://appuctivityapp.streamlit.app/
 
 ---
