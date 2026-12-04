@@ -1,6 +1,31 @@
 {
-  "best_model": "GradientBoosting",
-  "best_test_r2": 0.7225414354480066,
-  "n_train": 23968,
-  "n_test": 5993
+  "best_model": "Ensemble (XGBoost+LightGBM+GradientBoosting)",
+  "best_test_r2": 0.7666073630668102,
+  "best_test_rmse": 0.9464914700775428,
+  "best_test_mae": 0.7550228492545339,
+  "n_train": 24000,
+  "n_test": 6000,
+  "features": [
+    "age",
+    "daily_social_media_time",
+    "number_of_notifications",
+    "work_hours_per_day",
+    "stress_level",
+    "sleep_hours",
+    "screen_time_before_sleep",
+    "breaks_during_work",
+    "coffee_consumption_per_day",
+    "days_feeling_burnout_per_month",
+    "weekly_offline_hours",
+    "job_satisfaction_score",
+    "uses_focus_apps",
+    "has_digital_wellbeing_enabled",
+    "gender",
+    "job_type",
+    "social_platform_preference"
+  ],
+  "excluded_features": [
+    "perceived_productivity_score"
+  ],
+  "selected_by": "cross-validated R2"
 }
