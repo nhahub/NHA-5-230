@@ -1,243 +1,162 @@
+"""Retrain + tune every model WITHOUT perceived_productivity_score.
+
+Usage (from the project root):
+    python -m src.train              # full tuning
+    python -m src.train --quick      # small search, for a smoke test
+
+Writes to models/: best_model.joblib, meta.json, model_comparison.csv,
+feature_importance.csv, test_predictions.csv
 """
-Model training, hyper-parameter search and evaluation.
-
-Models:
-  - Linear Regression (baseline)
-  - Ridge
-  - K-Nearest Neighbors
-  - Random Forest
-  - Gradient Boosting
-  - XGBoost
-  - LightGBM
-
-Each model is wrapped in a Pipeline with the shared preprocessor.
-GridSearchCV selects hyper-parameters by R² on a 5-fold CV.
-"""
-
 from __future__ import annotations
 
+import argparse
 import json
-import logging
+import time
+import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
 
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
+from sklearn.base import clone
+from sklearn.ensemble import (GradientBoostingRegressor, HistGradientBoostingRegressor,
+                              RandomForestRegressor, VotingRegressor)
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.model_selection import RandomizedSearchCV, cross_val_score, train_test_split
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import Pipeline
 
-from src.preprocess import (
-    TARGET,
-    build_preprocessor,
-    clean_frame,
-    load_raw,
-    split_xy,
-)
+from src.preprocess import (EXCLUDED_FEATURES, RAW_FEATURES, TARGET, build_preprocessor,
+                            clean_frame, split_xy)
 
-logger = logging.getLogger(__name__)
-
-try:
-    from xgboost import XGBRegressor
-    HAS_XGB = True
-except ImportError:
-    HAS_XGB = False
-
-try:
-    from lightgbm import LGBMRegressor
-    HAS_LGBM = True
-except ImportError:
-    HAS_LGBM = False
+warnings.filterwarnings("ignore")
+ROOT = Path(__file__).resolve().parents[1]
+SEED = 42
 
 
-def get_model_grids() -> Dict[str, Tuple[Any, Dict[str, List]]]:
-    grids = {
-        "LinearRegression": (
-            LinearRegression(),
-            {},
-        ),
-        "Ridge": (
-            Ridge(random_state=42),
-            {"model__alpha": [0.1, 1.0, 10.0, 50.0]},
-        ),
-        "KNN": (
-            KNeighborsRegressor(),
-            {
-                "model__n_neighbors": [5, 11, 21],
-                "model__weights": ["uniform", "distance"],
-            },
-        ),
-        "RandomForest": (
-            RandomForestRegressor(random_state=42, n_jobs=-1),
-            {
-                "model__n_estimators": [100, 200],
-                "model__max_depth": [8, 14, None],
-                "model__min_samples_leaf": [2, 5],
-            },
-        ),
-        "GradientBoosting": (
-            GradientBoostingRegressor(random_state=42),
-            {
-                "model__n_estimators": [100, 200],
-                "model__learning_rate": [0.05, 0.1],
-                "model__max_depth": [3, 5],
-            },
-        ),
+def candidates(quick: bool):
+    """name -> (estimator, param distributions). Optional libs are skipped if missing."""
+    c = {
+        "LinearRegression": (LinearRegression(), {}),
+        "Ridge": (Ridge(), {"model__alpha": [0.1, 1, 3, 10, 30, 100]}),
+        "KNN": (KNeighborsRegressor(), {"model__n_neighbors": [10, 15, 25, 40, 60],
+                                        "model__weights": ["uniform", "distance"]}),
+        "RandomForest": (RandomForestRegressor(random_state=SEED, n_jobs=-1), {
+            "model__n_estimators": [200, 300], "model__max_depth": [8, 12, 16],
+            "model__min_samples_leaf": [3, 5, 10], "model__max_features": [0.5, 0.8, 1.0]}),
+        "GradientBoosting": (GradientBoostingRegressor(random_state=SEED), {
+            "model__n_estimators": [150, 250, 400], "model__learning_rate": [0.03, 0.05, 0.08],
+            "model__max_depth": [2, 3, 4], "model__subsample": [0.7, 0.85, 1.0],
+            "model__min_samples_leaf": [10, 30, 60]}),
+        "HistGradientBoosting": (HistGradientBoostingRegressor(random_state=SEED), {
+            "model__learning_rate": [0.03, 0.05, 0.08], "model__max_iter": [200, 400, 600],
+            "model__max_leaf_nodes": [8, 15, 31], "model__min_samples_leaf": [20, 50, 100],
+            "model__l2_regularization": [0.0, 1.0, 5.0]}),
     }
-
-    if HAS_XGB:
-        grids["XGBoost"] = (
-            XGBRegressor(
-                random_state=42,
-                n_jobs=-1,
-                objective="reg:squarederror",
-                verbosity=0,
-            ),
-            {
-                "model__n_estimators": [150, 300],
-                "model__learning_rate": [0.05, 0.1],
-                "model__max_depth": [4, 6],
-                "model__subsample": [0.8, 1.0],
-            },
-        )
-
-    if HAS_LGBM:
-        grids["LightGBM"] = (
-            LGBMRegressor(random_state=42, n_jobs=-1, verbose=-1),
-            {
-                "model__n_estimators": [150, 300],
-                "model__learning_rate": [0.05, 0.1],
-                "model__max_depth": [4, 8],
-                "model__num_leaves": [31, 63],
-            },
-        )
-
-    return grids
+    try:
+        from xgboost import XGBRegressor
+        c["XGBoost"] = (XGBRegressor(random_state=SEED, n_jobs=-1, tree_method="hist"), {
+            "model__n_estimators": [200, 400, 600], "model__learning_rate": [0.02, 0.04, 0.08],
+            "model__max_depth": [2, 3, 4], "model__subsample": [0.7, 0.85, 1.0],
+            "model__colsample_bytree": [0.6, 0.8, 1.0], "model__min_child_weight": [3, 10, 30],
+            "model__reg_lambda": [1, 5, 15]})
+    except Exception:
+        print("! xgboost not installed - skipped")
+    try:
+        from lightgbm import LGBMRegressor
+        c["LightGBM"] = (LGBMRegressor(random_state=SEED, n_jobs=-1, verbose=-1), {
+            "model__n_estimators": [200, 400, 600], "model__learning_rate": [0.02, 0.04, 0.08],
+            "model__num_leaves": [8, 15, 31], "model__max_depth": [-1, 4, 6],
+            "model__min_child_samples": [20, 50, 100], "model__subsample": [0.7, 0.85, 1.0],
+            "model__colsample_bytree": [0.6, 0.8, 1.0], "model__reg_lambda": [0, 5, 15]})
+    except Exception:
+        print("! lightgbm not installed - skipped")
+    return c
 
 
-def build_pipeline(estimator) -> Pipeline:
-    return Pipeline(
-        steps=[
-            ("preprocess", build_preprocessor()),
-            ("model", estimator),
-        ]
-    )
+def metrics(y, p):
+    return dict(r2=r2_score(y, p), rmse=float(np.sqrt(mean_squared_error(y, p))),
+                mae=mean_absolute_error(y, p))
 
 
-def evaluate(y_true, y_pred) -> Dict[str, float]:
-    return {
-        "r2": float(r2_score(y_true, y_pred)),
-        "rmse": float(np.sqrt(mean_squared_error(y_true, y_pred))),
-        "mae": float(mean_absolute_error(y_true, y_pred)),
-    }
-
-
-def run_training(
-    data_path: str | Path,
-    models_dir: str | Path,
-    test_size: float = 0.2,
-    random_state: int = 42,
-    cv: int = 3,
-) -> Dict[str, Any]:
-    """
-    Full training loop.
-    Returns a summary dict and writes artefacts to models_dir.
-    """
-    models_dir = Path(models_dir)
-    models_dir.mkdir(parents=True, exist_ok=True)
-
-    raw = load_raw(data_path)
-    df = clean_frame(raw)
+def main(quick: bool = False, n_iter: int = 25, cv: int = 5):
+    if quick:
+        n_iter, cv = 3, 3
+    raw_path, clean_path = ROOT / "data" / "productivity_dataset.csv", ROOT / "data" / "cleaned.csv"
+    df = clean_frame(pd.read_csv(raw_path if raw_path.exists() else clean_path))
+    df.to_csv(clean_path, index=False)  # cleaned frame no longer carries perceived_productivity_score
     X, y = split_xy(df)
+    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=SEED)
+    print(f"Train {Xtr.shape} Test {Xte.shape}  | dropped inputs: {EXCLUDED_FEATURES}")
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=test_size, random_state=random_state
-    )
-
-    results = []
-    best_name = None
-    best_score = -np.inf
-    best_pipe = None
-
-    grids = get_model_grids()
-    for name, (estimator, param_grid) in grids.items():
-        logger.info("Training %s …", name)
-        pipe = build_pipeline(estimator)
-
-        if param_grid:
-            search = GridSearchCV(
-                pipe,
-                param_grid=param_grid,
-                scoring="r2",
-                cv=cv,
-                n_jobs=-1,
-                refit=True,
-                verbose=0,
-            )
-            search.fit(X_train, y_train)
-            fitted = search.best_estimator_
-            best_params = search.best_params_
-            cv_r2 = float(search.best_score_)
+    rows, fitted = [], {}
+    for name, (est, grid) in candidates(quick).items():
+        t0 = time.time()
+        pipe = Pipeline([("preprocess", build_preprocessor()), ("model", est)])
+        if grid:
+            n = min(n_iter, int(np.prod([len(v) for v in grid.values()])))
+            search = RandomizedSearchCV(pipe, grid, n_iter=n, cv=cv, scoring="r2",
+                                        n_jobs=-1, random_state=SEED, refit=True)
+            search.fit(Xtr, ytr)
+            best, cv_r2, params = search.best_estimator_, search.best_score_, search.best_params_
         else:
-            pipe.fit(X_train, y_train)
-            fitted = pipe
-            best_params = {}
-            cv_r2 = None
+            best = pipe.fit(Xtr, ytr)
+            cv_r2 = float(cross_val_score(pipe, Xtr, ytr, cv=cv, scoring="r2").mean())
+            params = {}
+        m = metrics(yte, best.predict(Xte))
+        rows.append({**m, "model": name, "cv_r2": cv_r2, "best_params": str(params)})
+        fitted[name] = best
+        print(f"{name:22s} cv={cv_r2:.4f} test={m['r2']:.4f}  ({time.time()-t0:.0f}s)")
 
-        y_pred = fitted.predict(X_test)
-        metrics = evaluate(y_test, y_pred)
-        metrics["cv_r2"] = cv_r2
-        metrics["best_params"] = best_params
-        metrics["model"] = name
-        results.append(metrics)
+    # Ensemble of the 3 best tuned models (by CV R2)
+    top = sorted(rows, key=lambda r: -r["cv_r2"])
+    top3 = [r["model"] for r in top if r["model"] not in ("LinearRegression", "Ridge", "KNN")][:3]
+    if len(top3) >= 2:
+        vote = VotingRegressor([(n, clone(fitted[n])) for n in top3], n_jobs=1).fit(Xtr, ytr)
+        cv_r2 = float(cross_val_score(VotingRegressor([(n, clone(fitted[n])) for n in top3]),
+                                      Xtr, ytr, cv=3, scoring="r2").mean())
+        m = metrics(yte, vote.predict(Xte))
+        name = "Ensemble (" + "+".join(top3) + ")"
+        rows.append({**m, "model": name, "cv_r2": cv_r2, "best_params": "voting average"})
+        fitted[name] = vote
+        print(f"{name:22s} cv={cv_r2:.4f} test={m['r2']:.4f}")
 
-        logger.info(
-            "%s  test R²=%.4f  RMSE=%.3f  MAE=%.3f",
-            name, metrics["r2"], metrics["rmse"], metrics["mae"],
-        )
+    res = pd.DataFrame(rows)
+    # pick on CV score (not on the test set) so the test number stays an honest estimate
+    best_name = res.sort_values("cv_r2", ascending=False).iloc[0]["model"]
+    res = res.sort_values("cv_r2", ascending=False)
+    best = fitted[best_name]
+    pred = np.clip(best.predict(Xte), 3, 10)
+    bm = metrics(yte, pred)
 
-        if metrics["r2"] > best_score:
-            best_score = metrics["r2"]
-            best_name = name
-            best_pipe = fitted
+    out = ROOT / "models"
+    out.mkdir(exist_ok=True)
+    joblib.dump(best, out / "best_model.joblib")
+    res.to_csv(out / "model_comparison.csv", index=False)
+    pd.DataFrame({"actual": yte.values, "predicted": pred}).to_csv(out / "test_predictions.csv", index=False)
 
-    # Persist best model and full results table
-    joblib.dump(best_pipe, models_dir / "best_model.joblib")
-    results_df = pd.DataFrame(results).sort_values("r2", ascending=False)
-    results_df.to_csv(models_dir / "model_comparison.csv", index=False)
+    Xs = Xte.sample(min(3000, len(Xte)), random_state=SEED)
+    imp = permutation_importance(best, Xs, yte.loc[Xs.index], n_repeats=5,
+                                 random_state=SEED, scoring="r2", n_jobs=1)
+    pd.DataFrame({"feature": RAW_FEATURES, "importance": imp.importances_mean,
+                  "std": imp.importances_std}).sort_values("importance", ascending=False)\
+        .to_csv(out / "feature_importance.csv", index=False)
 
-    meta = {
-        "best_model": best_name,
-        "best_test_r2": best_score,
-        "n_train": len(X_train),
-        "n_test": len(X_test),
-        "features": list(X.columns),
-    }
-    with open(models_dir / "meta.json", "w") as f:
-        json.dump(meta, f, indent=2)
-
-    # Also keep a cleaned training snapshot for the dashboard
-    df.to_csv(Path(data_path).parent / "cleaned.csv", index=False)
-
-    logger.info("Best model: %s (R²=%.4f)", best_name, best_score)
-    return {
-        "results": results_df,
-        "best_name": best_name,
-        "best_pipe": best_pipe,
-        "meta": meta,
-        "X_test": X_test,
-        "y_test": y_test,
-    }
+    (out / "meta.json").write_text(json.dumps({
+        "best_model": best_name, "best_test_r2": bm["r2"], "best_test_rmse": bm["rmse"],
+        "best_test_mae": bm["mae"], "n_train": len(Xtr), "n_test": len(Xte),
+        "features": RAW_FEATURES, "excluded_features": EXCLUDED_FEATURES,
+        "selected_by": "cross-validated R2",
+    }, indent=2))
+    print(f"\nBEST: {best_name}  test R2={bm['r2']:.4f} RMSE={bm['rmse']:.3f} MAE={bm['mae']:.3f}")
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    summary = run_training(
-        data_path="data/productivity_dataset.csv",
-        models_dir="models",
-    )
-    print(summary["results"][["model", "r2", "rmse", "mae", "cv_r2"]].to_string(index=False))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--n-iter", type=int, default=25)
+    ap.add_argument("--cv", type=int, default=5)
+    a = ap.parse_args()
+    main(a.quick, a.n_iter, a.cv)

@@ -1,40 +1,19 @@
-# Workpulse
+# MONTIG | منتج — Productivity Intelligence
 
-Estimate expected productivity from survey signals: workload, digital habits and wellbeing.
-
----
-
-## Layout
-
-```
-workpulse/
-├── data/
-├── notebooks/
-│   ├── 01_cleaning_inspection.ipynb
-│   ├── 02_eda.ipynb
-│   └── 03_modeling.ipynb
-├── src/
-│   ├── preprocess.py
-│   └── train.py
-├── models/
-├── streamlit_app/
-│   └── app.py
-└── requirements.txt
-```
-
-## Run
-
+## التشغيل
 ```bash
 pip install -r requirements.txt
-cd streamlit_app
-streamlit run app.py
+# 1) حط الداتا: data/productivity_dataset.csv  (أو ارفعها من جوه التطبيق)
+# 2) (اختياري لكن مهم) درّب الموديلات بدون perceived_productivity_score
+python -m src.train            # كامل  |  --quick للتجربة
+# 3) شغّل
+streamlit run app/app.py
 ```
+- لو `models/best_model.joblib` مش موجود، التطبيق بيدرّب موديل سريع تلقائيًا (HistGradientBoosting) عشان يشتغل فورًا.
+- لو الموديل القديم (اللي فيه perceived) موجود، التطبيق بيتجاهله ويدرّب موديل جديد.
+- Gemini: اكتب المفتاح في صفحة **AI Coach** أو في `.streamlit/secrets.toml` (`GEMINI_API_KEY`).
+- زرار الترجمة (تحت يمين/شمال) بيحوّل الواجهة والنصايح EN ⇄ AR مع RTL كامل.
+- الألوان: عدّل `AC, AC2` أول `app/app.py` (مثلاً `#22d3ee` / `#8b5cf6` لألوان NABD).
 
-Dashboard pages: Overview, Exploratory Insights, Correlations, Job & Platform, Digital Habits, Wellbeing, Key Insights, Recommendations, Predict.
-
-## Data handling
-
-- Target rows only when a productivity label exists.
-- Categorical blanks from the form are set to **Other** (`SimpleImputer(strategy="constant", fill_value="Other")`).
-- Numeric blanks use median inside the sklearn pipeline.
-- Scaling and one-hot encoding are fit on the training split only.
+## الملفات
+`src/preprocess.py` تنضيف + features · `src/train.py` تدريب/ضبط · `src/insights.py` رؤى وتوصيات · `src/gemini.py` كلاينت Gemini · `app/app.py` الداشبورد
