@@ -17,12 +17,12 @@ The project brings together five Power BI dashboards, 29 SQL business questions,
 ```text
 .
 ├── Dashboards/
-│   ├── Social Media Impact Analysis & Digital Wellbeing Ecosystem.pbix
 │   └── Social Media Impact Analysis.pbix
 ├── Dataset/
 │   └── productivity_dataset.csv
 ├── ML Model and Steamlit/
-│   ├── app/app.py
+│   ├── app/
+│   │   └── app.py
 │   ├── data/                 # productivity.csv and cleaned.csv
 │   ├── models/               # trained model and evaluation outputs
 │   ├── notebooks/            # cleaning, EDA, and modeling
@@ -31,9 +31,12 @@ The project brings together five Power BI dashboards, 29 SQL business questions,
 ├── SQL/
 │   ├── montig_29_queries.sql
 │   └── SQL .pdf
-├── Final Presentation.pdf
 ├── Infographic.pdf
+├── Presentation.pdf
+├── Presentation.pptx
+├── Project Documentation.pdf
 ├── Proposal.pdf
+├── gitignore
 └── README.md
 ```
 
