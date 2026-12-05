@@ -4,7 +4,7 @@
 
 MONTIG is a DEPI final project for the **Data Analytics / Junior Data Analyst** track (NHA-5-230). It explores how social media habits relate to productivity, sleep, stress, burnout, and job satisfaction across a survey of **30,000 respondents and 19 columns**.
 
-The project brings together five Power BI dashboards, 29 SQL business questions, a Python machine-learning workflow, and a bilingual Streamlit app with an optional Gemini-powered coach.
+The project brings together five Power BI dashboards, 29 SQL business questions, a Python machine-learning workflow, and a bilingual Streamlit app for exploring the data and trying productivity predictions.
 
 **Power BI report:** [Open the interactive dashboards](https://app.powerbi.com/view?r=eyJrIjoiODk5Y2ExMzItZDQzMi00NmI4LWJhYTctNDNmNGE5ODZiYzc2IiwidCI6ImVhZjYyNGM4LWEwYzQtNDE5NS04N2QyLTQ0M2U1NTZjZCIsImMiOjh9)
 
@@ -26,7 +26,7 @@ The project brings together five Power BI dashboards, 29 SQL business questions,
 │   ├── data/                 # productivity.csv and cleaned.csv
 │   ├── models/               # trained model and evaluation outputs
 │   ├── notebooks/            # cleaning, EDA, and modeling
-│   ├── src/                  # preprocessing, training, insights, Gemini client
+│   ├── src/                  # preprocessing, training, and insights
 │   └── requirements.txt
 ├── SQL/
 │   ├── montig_29_queries.sql
@@ -81,17 +81,7 @@ Start the app from the `ML Model and Steamlit` folder:
 streamlit run app/app.py
 ```
 
-The app opens in a browser at `http://localhost:8501`. Its pages are **Overview, Analysis, Insights, Segments, Models, Predict, Recommendations,** and **AI Coach**. You can switch between English and Arabic in the app.
-
-### Optional Gemini coach
-
-The AI Coach needs a Gemini API key. Set `GEMINI_API_KEY` as an environment variable, or add it to `ML Model and Steamlit/.streamlit/secrets.toml`:
-
-```toml
-GEMINI_API_KEY = "your-key"
-```
-
-Keep the key private and do not commit `secrets.toml`.
+The app opens in a browser at `http://localhost:8501`. Use the navigation to open **Overview, Analysis, Insights, Segments, Models, Predict,** and **Recommendations**. The interface supports English and Arabic.
 
 ## Retrain the productivity model
 
@@ -139,13 +129,13 @@ For results that match the Power BI report, use the cleaned 29,863-row table pro
 
 | Member | Contribution |
 |---|---|
-| Ahmed Fathallah | Data collection, cleaning, project idea, ML model, Streamlit app, maintenance |
-| Mohamed Mohamed | Business domain, database schemas, SQL queries, Dashboard 01 |
-| Samaa Elsayed | Data cleaning pipelines, Dashboard 02 |
-| Sama Hatem | DAX measures, statistical analysis, Dashboard 03 |
-| Habiba Alaa | Power Query ETL, data model optimisation, Dashboard 04 |
-| Farah Ahmed | Requirements, business questions, documentation, presentations, Dashboard 05 |
+| Ahmed Fathallah | Data collection and cleaning, project idea, insights and recommendations, DAX measures, documentation, ML model, Streamlit app, maintenance |
+| Mohamed Mohamed | Business questions, Dashboard 01 and its SQL queries |
+| Samaa Elsayed | Dashboard 02 and its SQL queries |
+| Sama Hatem | DAX measures, Dashboard 03 and its SQL queries |
+| Habiba Alaa | Dashboard 04 and its SQL queries |
+| Farah Ahmed | Dashboard 05 and its SQL queries |
 
 ## Tech stack
 
-Power BI Desktop and Service, DAX, Power Query, SQL Server, Python, pandas, NumPy, scikit-learn, XGBoost, LightGBM, Plotly, Streamlit, and Gemini API.
+Power BI Desktop and Service, DAX, Power Query, SQL Server, Python, pandas, NumPy, scikit-learn, XGBoost, LightGBM, and Streamlit.
