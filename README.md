@@ -88,14 +88,6 @@ The app opens in a browser at `http://localhost:8501`. Its pages are **Overview,
 The AI Coach needs a Gemini API key. Set `GEMINI_API_KEY` as an environment variable, or add it to `ML Model and Steamlit/.streamlit/secrets.toml`:
 
 ```toml
-GEMINI_API_KEY = "your-key"
-```
-
-Keep the key private and do not commit `secrets.toml`.
-
-## Retrain the productivity model
-
-Run these commands from the `ML Model and Steamlit` folder:
 
 ```bash
 python -m src.train
