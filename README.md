@@ -33,7 +33,6 @@ The project brings together five Power BI dashboards, 29 SQL business questions,
 │   └── SQL .pdf
 ├── Infographic.pdf
 ├── Presentation.pdf
-├── Presentation.pptx
 ├── Project Documentation.pdf
 ├── Proposal.pdf
 ├── gitignore
