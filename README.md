@@ -6,7 +6,7 @@ MONTIG is a DEPI final project for the **Data Analytics / Junior Data Analyst** 
 
 The project brings together five Power BI dashboards, 29 SQL business questions, a Python machine-learning workflow, and a bilingual Streamlit app for exploring the data and trying productivity predictions.
 
-**Power BI report:** [Open the interactive dashboards](https://app.powerbi.com/view?r=eyJrIjoiODk5Y2ExMzItZDQzMi00NmI4LWJhYTctNDNmNGE5ODZiYzc2IiwidCI6ImVhZjYyNGM4LWEwYzQtNDE5NS04N2QyLTQ0M2U1NTZjZCIsImMiOjh9)
+**Power BI report:** [Open the interactive dashboards](https://app.powerbi.com/view?r=eyJrIjoiODk5Y2ExMzItZDQzMi00NmI4LWJhYTctNDNmNGE5ODZiYzc2IiwidCI6ImVhZjYyNGM4LWEwYzQtNDE5NS04N2QyLTQ0M2U1ZDc1MTZjZCIsImMiOjh9)
 
 **Streamlit app:** [Open MONTIG](https://myappuctiveapp.streamlit.app/)
 
