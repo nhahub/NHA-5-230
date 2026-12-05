@@ -17,7 +17,7 @@ The project brings together five Power BI dashboards, 29 SQL business questions,
 ```text
 .
 ├── Dashboards/
-│   ├── Social Media Impact Analysis.pbix
+│   └── Social Media Impact Analysis.pbix
 ├── Dataset/
 │   └── productivity_dataset.csv
 ├── ML Model and Steamlit/
