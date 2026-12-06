@@ -32,7 +32,7 @@ The project brings together five Power BI dashboards, 29 SQL business questions,
 │   ├── montig_29_queries.sql
 │   └── SQL .pdf
 ├── Infographic.pdf
-├── Presentation.pdf
+├── Presentation.pptx
 ├── Project Documentation.pdf
 ├── Proposal.pdf
 ├── gitignore
